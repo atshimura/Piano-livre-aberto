@@ -48,6 +48,8 @@ jobs:
             app/src/main/java/br/org/pianolivre/MidiFileImport.java \
             app/src/main/java/br/org/pianolivre/CreationJournal.java \
             app/src/main/java/br/org/pianolivre/CreationProjectStore.java \
+            app/src/main/java/br/org/pianolivre/CreationScoreStore.java \
+            app/src/main/java/br/org/pianolivre/Score.java \
             app/src/main/java/br/org/pianolivre/SessionFiles.java \
             tests/MidiTakeRecorderTest.java \
             tests/MidiStandardFileWriterTest.java \
