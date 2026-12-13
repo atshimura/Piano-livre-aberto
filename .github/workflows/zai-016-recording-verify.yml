@@ -96,17 +96,15 @@ jobs:
             adb shell svc wifi disable
             adb shell svc data disable
             adb install app/build/outputs/apk/debug/app-debug.apk
-            python3 tests/emulator_creation_functional.py
+            python3 tests/emulator_zai016_recording_export.py
       - name: Arquivar provas da gravação e exportação SAF
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ZAI016-gui-evidencias-${{ github.sha }}
           path: |
-            PianoLivreAndroid/piano-c1-*.png
-            PianoLivreAndroid/piano-c1-*.log
-            PianoLivreAndroid/piano-c1-report.json
-            PianoLivreAndroid/piano-c1-failure.log
+            PianoLivreAndroid/zai016-*.png
+            PianoLivreAndroid/zai016-midi-ui-report.json
             PianoLivreAndroid/window.xml
           if-no-files-found: warn
           retention-days: 14
