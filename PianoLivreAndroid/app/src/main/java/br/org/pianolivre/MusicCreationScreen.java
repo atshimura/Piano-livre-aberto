@@ -31,7 +31,9 @@ final class MusicCreationScreen extends LinearLayout {
  private CreationProjectStore store;private MidiTakeRecorder take;private CreationJournal journal;private int takeProfileId;private long takeCreatedAt,takeConnectionGeneration;private String selectedId;private String page="home",detailsBack="list";private boolean restoreListPosition;private final MidiTakePlayer player;private TextView playbackStatus,connectionStatus;private EditText listSearch;private boolean ignoreSilence=true,journalsScanned;
  private CreationProjectStore.Filter filter=CreationProjectStore.Filter.ALL;private String query="";private int sortMode=0;
  private final int navy=0xff101C31,ink=0xff172A44,blue=0xff286BCB,muted=0xff57708A,light=0xffF0F5FB,white=Color.WHITE;
- private TextView recordingClock,recordingNotes,recordingEvents;private Button detailPlay,detailPause,detailResume,detailStop;
+ private TextView recordingClock,recordingNotes,recordingEvents,recordingReceptionStatus;
+ private int recordingReceivedBaseline;
+ private Button detailPlay,detailPause,detailResume,detailStop;
  private LinearLayout dashboardLeft,dashboardRight,recordingReviewPanel;
  private String rightContext="recent";private int catalogFilter=0;
  MusicCreationScreen(MainActivity activity,Runnable goBack){super(activity);a=activity;back=goBack;setOrientation(VERTICAL);setVisibility(GONE);setBackgroundColor(0xffF7F9FC);
@@ -290,13 +292,21 @@ final class MusicCreationScreen extends LinearLayout {
   recordingNotes=mutedText("0 notas",14);recordingNotes.setTextColor(white);stats.addView(recordingNotes);
   TextView count=mutedText("Eventos MIDI: 0",14);count.setTextColor(white);stats.addView(count);
   recordingEvents=count;recordingNotes.setPadding(0,0,dp(18),0);
-  recordingCard.addView(stats);attach(dashboardLeft,recordingCard,-2,12);
-  Button start=button("●  Gravar",true,()->{if(hasUnsavedTake()){a.message("Pare e salve ou descarte a tomada atual antes de gravar novamente.");return;}MidiConnection.Snapshot s=a.midiConnection.snapshot();if(!s.canReceive){a.message("Conecte uma entrada MIDI funcional para gravar.");return;}try{take=new MidiTakeRecorder();takeProfileId=a.user;takeCreatedAt=System.currentTimeMillis();long startNs=android.os.SystemClock.elapsedRealtimeNanos();take.start(a.beginCreationCapture(),startNs);takeConnectionGeneration=s.generation;String session=UUID.randomUUID().toString();journal=new CreationJournal(a.getFilesDir(),session,"Gravação recuperável",takeProfileId,takeCreatedAt,startNs,s.target==null?"":s.target.name.substring(0,Math.min(120,s.target.name.length())));captureSession=new CaptureSession(take,journal);state.setText("Gravando… toque no piano conectado");}catch(IOException ex){take=null;a.message("Não foi possível iniciar com recuperação segura: "+ex.getMessage());}});
+  recordingCard.addView(stats);
+  recordingReceptionStatus=mutedText("Recebidos pelo app: 0 · Gravados: 0",12);
+  recordingReceptionStatus.setTextColor(0xffE7F2FF);
+  recordingReceptionStatus.setGravity(Gravity.CENTER);
+  recordingReceptionStatus.setTag("creation-midi-reception-live");
+  attach(recordingCard,recordingReceptionStatus,-2,2);
+  attach(dashboardLeft,recordingCard,-2,12);
+  Button start=button("●  Gravar",true,()->{if(hasUnsavedTake()){a.message("Pare e salve ou descarte a tomada atual antes de gravar novamente.");return;}MidiConnection.Snapshot s=a.midiConnection.snapshot();if(!s.canReceive){a.message("Conecte uma entrada MIDI funcional para gravar.");return;}try{take=new MidiTakeRecorder();takeProfileId=a.user;takeCreatedAt=System.currentTimeMillis();long startNs=android.os.SystemClock.elapsedRealtimeNanos();take.start(a.beginCreationCapture(),startNs);recordingReceivedBaseline=a.receivedMessages;takeConnectionGeneration=s.generation;String session=UUID.randomUUID().toString();journal=new CreationJournal(a.getFilesDir(),session,"Gravação recuperável",takeProfileId,takeCreatedAt,startNs,s.target==null?"":s.target.name.substring(0,Math.min(120,s.target.name.length())));captureSession=new CaptureSession(take,journal);state.setText("Gravando… toque no piano conectado");}catch(IOException ex){take=null;a.message("Não foi possível iniciar com recuperação segura: "+ex.getMessage());}});
   Button pause=button("Pausar",false,()->{if(player.state()==MidiTakePlayer.State.PLAYING){player.pause();return;}if(take!=null&&take.state()==MidiTakeRecorder.State.RECORDING){try{take.pause(android.os.SystemClock.elapsedRealtimeNanos());persistJournalDelta();confirmJournalAsync();state.setText("Pausada · "+take.eventCount()+" eventos recebidos");}catch(IOException ex){a.message("O diário não foi confirmado; a gravação foi interrompida com segurança.");take.interrupt("Falha ao confirmar pausa");if(saveRecoverable("Trecho recuperável"))showHome();}}});
   Button resume=button("Continuar",false,()->{if(player.state()==MidiTakePlayer.State.PAUSED){player.resume();return;}if(take!=null&&take.state()==MidiTakeRecorder.State.PAUSED){long now=android.os.SystemClock.elapsedRealtimeNanos();if(journal==null||!journal.beginSegment(now)){a.message("Não foi possível iniciar um segmento seguro.");return;}if(a.user!=takeProfileId||!a.midiConnection.snapshot().canReceive||a.midiConnection.snapshot().generation!=takeConnectionGeneration){take.interrupt("A conexão ou o perfil mudou");state.setText("Salve o trecho antes de iniciar outra tomada");return;}take.resumeForeground(now,take.epoch(),a.beginCreationCapture());state.setText(take.state()==MidiTakeRecorder.State.RECORDING?"Gravando…":"Trecho recuperável · conexão mudou");}});
   Button save=button("Salvar composição",true,()->saveTake());save.setEnabled(false);
   Button discard=button("Descartar…",false,()->confirmDiscard());discard.setEnabled(false);
-  Button stop=button("■  Parar",false,()->{player.stop();if(take!=null&&(take.state()==MidiTakeRecorder.State.RECORDING||take.state()==MidiTakeRecorder.State.PAUSED)){take.stop(android.os.SystemClock.elapsedRealtimeNanos());try{persistJournalDelta();confirmJournalAsync();}catch(IOException ex){a.message("A revisão continua local, mas o diário não foi confirmado; salve o trecho recuperável.");}state.setText(captureLabel(take.state()));count.setText("Eventos MIDI: "+take.eventCount());save.setEnabled(take.eventCount()>0);discard.setEnabled(true);}});
+  Button stop=button("■  Parar",false,()->{player.stop();if(take!=null&&(take.state()==MidiTakeRecorder.State.RECORDING||take.state()==MidiTakeRecorder.State.PAUSED)){take.stop(android.os.SystemClock.elapsedRealtimeNanos());try{persistJournalDelta();confirmJournalAsync();}catch(IOException ex){a.message("A revisão continua local, mas o diário não foi confirmado; salve o trecho recuperável.");}state.setText(captureLabel(take.state()));count.setText("Eventos MIDI: "+take.eventCount());save.setEnabled(take.eventCount()>0);discard.setEnabled(true);
+    if(take.eventCount()==0)showEmptyCaptureDiagnosis();
+   }});
   
   Button preview=button("Reproduzir gravação",false,()->{if(take==null||take.state()!=MidiTakeRecorder.State.REVIEW&&take.state()!=MidiTakeRecorder.State.INTERRUPTED)return;if(!a.midiConnection.snapshot().canSend){a.message("Conecte uma saída MIDI funcional para reproduzir.");return;}player.play(new CreationProjectStore.Project(UUID.randomUUID().toString(),"Nova composição",takeProfileId,takeCreatedAt,takeCreatedAt,take.durationNs(),false,false,take.events(),take.segments()),false);});
   playbackStatus=mutedText("Reprodução parada",13);
@@ -338,8 +348,25 @@ final class MusicCreationScreen extends LinearLayout {
     if(!recordingClock.getText().toString().equals(clock))recordingClock.setText(clock);
     String notes=take.noteCount()+" notas";if(!recordingNotes.getText().toString().equals(notes))recordingNotes.setText(notes);
     String counter="Eventos MIDI: "+take.eventCount();if(!count.getText().toString().equals(counter))count.setText(counter);
+    if(recordingReceptionStatus!=null){
+     int inbound=Math.max(0,a.receivedMessages-recordingReceivedBaseline);
+     String status="Recebidos pelo app: "+inbound+" · Gravados: "+take.eventCount();
+     if(!status.equals(recordingReceptionStatus.getText().toString()))recordingReceptionStatus.setText(status);
+    }
 a.handler.postDelayed(this,100);}};ticker.run();
 
+ }
+ /** A running clock does not imply that the device sent any MIDI events. */
+ private void showEmptyCaptureDiagnosis(){
+  final int inbound=Math.max(0,a.receivedMessages-recordingReceivedBaseline);
+  final String explanation=inbound==0?
+    "O cronômetro avançou, mas o aplicativo não recebeu mensagens MIDI durante a tomada. Verifique o dispositivo selecionado e se a porta de entrada está aberta.":
+    "O aplicativo recebeu "+inbound+" mensagens MIDI, mas nenhum evento foi preservado nesta tomada. Consulte o diagnóstico de entrada para investigar a captura.";
+  activeDialog=new AlertDialog.Builder(a).setTitle("Gravação sem eventos MIDI")
+   .setMessage(explanation+"\n\nA tomada não será descartada. Salvar e Exportar ficam indisponíveis enquanto não houver dados MIDI.")
+   .setPositiveButton("Diagnóstico USB-MIDI",(dialog,which)->a.showMidiDiagnostics())
+   .setNegativeButton("Voltar à revisão",null).create();
+  activeDialog.show();
  }
  /** Contextual review reuses original recorder save, export and playback actions. */
  private void showRightReview(LinearLayout panel){
@@ -354,8 +381,12 @@ a.handler.postDelayed(this,100);}};ticker.run();
   backButton.setTag("creation-review-back");backButton.setTextSize(11);
   head.addView(backButton,new LayoutParams(dp(215),dp(44)));
   attach(dashboardRight,head,44,12);
-  attach(dashboardRight,mutedText("Salve, reproduza ou exporte esta gravação sem sair do Laboratório.",12),-2,10);
+  attach(dashboardRight,mutedText("Finalização da tomada: Salvar composição ou Exportar tomada MIDI.",12),-2,10);
   attach(dashboardRight,panel,-2,0);
+  // Keep the final actions accessible even if the right list was scrolled.
+  if(scroll!=null)scroll.post(()->{
+   if("recording".equals(page)&&"review".equals(rightContext))scroll.scrollTo(0,0);
+  });
  }
  private void leaveReviewPanel(){
   if(!hasUnsavedTake()){showRightRecent();return;}
