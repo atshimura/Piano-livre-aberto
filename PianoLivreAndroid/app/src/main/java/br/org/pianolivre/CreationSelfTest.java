@@ -46,7 +46,9 @@ final class CreationSelfTest {
  private void dialog(String value){check(screen.activeDialog!=null&&screen.activeDialog.isShowing(),"real project dialog");EditText input=findEdit(screen.activeDialog.getWindow().getDecorView());check(input!=null,"dialog input");input.setText(value);screen.activeDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();}
  private static int emptyMessages(View view){int count=view instanceof TextView&&((TextView)view).getText().toString().startsWith("Suas composições aparecerão aqui.")?1:0;if(view instanceof ViewGroup)for(int i=0;i<((ViewGroup)view).getChildCount();i++)count+=emptyMessages(((ViewGroup)view).getChildAt(i));return count;}
  private static boolean textContains(View view,String text){if(view instanceof TextView&&((TextView)view).getText().toString().contains(text))return true;if(view instanceof ViewGroup)for(int i=0;i<((ViewGroup)view).getChildCount();i++)if(textContains(((ViewGroup)view).getChildAt(i),text))return true;return false;}
- private void emptyTake(){click("Nova gravação");click("Gravar");a.handler.postDelayed(()->{click("Parar");screen.onForeground();check(textContains(screen,"Nenhuma nota gravada"),"empty take explanation survives rebuilding the foreground view");Button save=findButton(screen,"Salvar composição"),export=findButton(screen,"Exportar tomada MIDI");
+ private void emptyTake(){click("Nova gravação");click("Gravar");a.handler.postDelayed(()->{click("Parar");check(screen.activeDialog!=null&&screen.activeDialog.isShowing(),"empty recording shows explicit diagnostic");
+  check(textContains(screen.activeDialog.getWindow().getDecorView(),"Gravação sem eventos MIDI"),"empty take explains why no save/export");
+  screen.activeDialog.dismiss();screen.onForeground();check(textContains(screen,"Nenhuma nota gravada"),"empty take explanation survives rebuilding the foreground view");Button save=findButton(screen,"Salvar composição"),export=findButton(screen,"Exportar tomada MIDI");
   check(save!=null&&export!=null,"review actions must exist before asynchronous layout");
   check(!save.isEnabled()&&!export.isEnabled(),"empty take cannot be published or exported");click("Descartar");check(screen.activeDialog.isShowing(),"empty take discard still requires confirmation");screen.activeDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();await(()->screen.debugIdle()&&"home".equals(screen.debugPage()),this::record,0);},150);}
  private void record(){check(emptyMessages(screen)<=1,"stale recent-load callbacks cannot duplicate empty state");click("Nova gravação");click("Gravar");
@@ -61,7 +63,11 @@ final class CreationSelfTest {
  private void resume(){click("Continuar");a.onMidiMessage(0x92,67,83);a.handler.postDelayed(()->{
   a.onMidiMessage(0x82,67,0);a.onMidiMessage(0xb0,64,0);click("Parar");check(screen.debugTake().state()==MidiTakeRecorder.State.REVIEW,"review state");ready("review",this::preview);
  },150);}
- private void preview(){int raw=screen.debugTake().eventCount();click("Reproduzir gravação");a.onMidiMessage(0x90,80,50);check(screen.debugTake().eventCount()==raw,"replay cannot enter source recording");
+ private void preview(){int raw=screen.debugTake().eventCount();
+  Button save=findButton(screen,"Salvar composição"),export=findButton(screen,"Exportar tomada MIDI");
+  check(raw>0&&save!=null&&save.isEnabled(),"recorded MIDI enables saving");
+  check(export!=null&&export.isEnabled(),"recorded MIDI enables exporting");
+  click("Reproduzir gravação");a.onMidiMessage(0x90,80,50);check(screen.debugTake().eventCount()==raw,"replay cannot enter source recording");
   a.handler.postDelayed(()->{check(ports.sent.stream().anyMatch(b->(b[0]&0xf0)==0x90),"actual output backend received replay");click("Parar");click("Salvar composição");dialog(title);await(()->screen.debugIdle()&&findButton(screen,"Renomear")!=null,()->{
    savedId=screen.debugSelected();try{CreationProjectStore.Project p=new CreationProjectStore(a.getFilesDir()).get(savedId);check(p.profileId==owner&&!p.recoverable,"saved ownership/state");check(p.segments.size()==2,"two recording segments");check(p.events.stream().noneMatch(e->e.data1==75||e.data1==80),"pause/echo excluded");check(p.instrument.contains("SIMULADO"),"observed instrument retained");check(p.events.stream().anyMatch(e->!e.generated&&e.sourceId==900),"input identity retained");MidiFileImport.Result imported=MidiFileImport.read(new ByteArrayInputStream(MidiStandardFileWriter.write(p)));check(imported.notes.size()==4,"all channels/chord notes roundtrip");}catch(Exception e){throw new RuntimeException(e);}ready("saved",this::rename);
   },0);},200);
