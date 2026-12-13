@@ -13,6 +13,9 @@
 
 ## Linha ZAi — reinício do gerador (08/11/2026)
 
+- [ZAI-016 — Entrega: diagnóstico de gravação MIDI e APK principal 0.9.77](ZAI-016-ENTREGA-DIAGNOSTICO-MIDI-APK-20261213.md): 20 checks de correção, teste Android de gravação/salvamento/exportação, build principal 0.9.77 assinado e hash remoto.
+- [ZAI-016 — Plano do diagnóstico de gravação MIDI](ZAI-016-DIAGNOSTICO-GRAVACAO-MIDI-20261213.md): cronômetro versus eventos MIDI, salvamento/revisão, fontes de falha e critérios de aceitação.
+
 - [ZAI-015 — Entrega: modo Aprender, lições de leitura musical, MIDI e APK principal 0.9.76](ZAI-015-ENTREGA-APK-PRINCIPAL-20261112.md): PRs #158/#159/#160, 138 verificações JVM, 78 contratos, GUI Android, assinatura permanente, hash e download direto.
 - [ZAI-015 — Plano: Escolher e tocar e Ler partitura](ZAI-015-APRENDER-TELAS-MOTOR-MIDI-20261112.md): quatro telas aprovadas, progressão pedagógica, catálogo, reconhecimento USB-MIDI/virtual e dados locais por perfil.
 
