@@ -16,14 +16,14 @@ import org.json.JSONObject;
 /** Explicit debug-only, synthetic, real-view journey; refuses physical devices. */
 final class CreationSelfTest {
  private final MainActivity a;private final MusicCreationScreen screen;private final File ack;
- private final String label;private final int owner;private int checks;private String savedId,title;
+ private final String label;private final int owner;private final boolean recordingOnly;private int checks;private String savedId,title;
  private Ports ports;private String recoveredId;private int nextTarget=900;
  private static final class Ports implements MidiConnection.Ports {
   final boolean input,output;final List<byte[]> sent=new ArrayList<>();
   Ports(boolean input,boolean output){this.input=input;this.output=output;}public boolean canReceive(){return input;}public boolean canSend(){return output;}
   public void send(byte[] data){sent.add(data.clone());}public void close(){}
  }
- private CreationSelfTest(MainActivity activity){a=activity;screen=a.screens.creation;ack=new File(a.getCacheDir(),"creation-next");label=a.getIntent().getStringExtra("creation_label")==null?"fixture":a.getIntent().getStringExtra("creation_label");owner=a.user;title="Canção Árvore MIDI "+label+" com título longo para leitura e organização";}
+ private CreationSelfTest(MainActivity activity){a=activity;screen=a.screens.creation;ack=new File(a.getCacheDir(),"creation-next");label=a.getIntent().getStringExtra("creation_label")==null?"fixture":a.getIntent().getStringExtra("creation_label");owner=a.user;recordingOnly=a.getIntent().getBooleanExtra("creation_recording_fast",false);title="Canção Árvore MIDI "+label+" com título longo para leitura e organização";}
  static void run(MainActivity a,boolean reopen){
   if((a.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)==0)return;
   if(a.midiManager!=null&&a.midiManager.getDevices().length>0)throw new IllegalStateException("Creation test refuses physical devices");
@@ -69,7 +69,7 @@ final class CreationSelfTest {
   check(export!=null&&export.isEnabled(),"recorded MIDI enables exporting");
   click("Reproduzir gravação");a.onMidiMessage(0x90,80,50);check(screen.debugTake().eventCount()==raw,"replay cannot enter source recording");
   a.handler.postDelayed(()->{check(ports.sent.stream().anyMatch(b->(b[0]&0xf0)==0x90),"actual output backend received replay");click("Parar");click("Salvar composição");dialog(title);await(()->screen.debugIdle()&&findButton(screen,"Renomear")!=null,()->{
-   savedId=screen.debugSelected();try{CreationProjectStore.Project p=new CreationProjectStore(a.getFilesDir()).get(savedId);check(p.profileId==owner&&!p.recoverable,"saved ownership/state");check(p.segments.size()==2,"two recording segments");check(p.events.stream().noneMatch(e->e.data1==75||e.data1==80),"pause/echo excluded");check(p.instrument.contains("SIMULADO"),"observed instrument retained");check(p.events.stream().anyMatch(e->!e.generated&&e.sourceId==900),"input identity retained");MidiFileImport.Result imported=MidiFileImport.read(new ByteArrayInputStream(MidiStandardFileWriter.write(p)));check(imported.notes.size()==4,"all channels/chord notes roundtrip");}catch(Exception e){throw new RuntimeException(e);}ready("saved",this::rename);
+   savedId=screen.debugSelected();try{CreationProjectStore.Project p=new CreationProjectStore(a.getFilesDir()).get(savedId);check(p.profileId==owner&&!p.recoverable,"saved ownership/state");check(p.segments.size()==2,"two recording segments");check(p.events.stream().noneMatch(e->e.data1==75||e.data1==80),"pause/echo excluded");check(p.instrument.contains("SIMULADO"),"observed instrument retained");check(p.events.stream().anyMatch(e->!e.generated&&e.sourceId==900),"input identity retained");MidiFileImport.Result imported=MidiFileImport.read(new ByteArrayInputStream(MidiStandardFileWriter.write(p)));check(imported.notes.size()==4,"all channels/chord notes roundtrip");}catch(Exception e){throw new RuntimeException(e);}ready("saved",recordingOnly?this::finish:this::rename);
   },0);},200);
  }
  private void rename(){click("Renomear");dialog(title+" renomeada");title+=" renomeada";await(()->screen.debugIdle()&&"list".equals(screen.debugPage())&&findButton(screen,title)!=null,()->ready("renamed",this::search),0);}
